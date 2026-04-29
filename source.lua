@@ -132,6 +132,15 @@ local function getcustomasset(asset)
 	return iyassets[asset]
 end
 
+local function getLogoAsset()
+	for _, asset in {"infiniteyield/assets/z4trox logo.png", "z4trox logo.png", "infiniteyield/assets/logo.png"} do
+		local result = getcustomasset(asset)
+		if result ~= nil and result ~= "" then
+			return result
+		end
+	end
+end
+
 if makefolder and isfolder and writefile and isfile then
 	pcall(function() -- good executor trust
 		local assets = "https://raw.githubusercontent.com/infyiff/backup/refs/heads/main/"
@@ -150,6 +159,23 @@ if makefolder and isfolder and writefile and isfile then
 end
 
 currentVersion = "6.4.1"
+local teleportSourceCacheName = "IY_FE.teleport.lua"
+local teleportSourcePaths = {"infiniteyield/source.lua", "source.lua", "infiniteyield/source", "source"}
+local madaTheme = {
+	PrimaryBGColor = Color3.fromRGB(19, 15, 14),
+	TopbarColor = Color3.fromRGB(41, 28, 24),
+	PrimaryTextColor = Color3.fromRGB(246, 237, 223),
+	SecondaryTextColor = Color3.fromRGB(221, 191, 160),
+	ImageColor = Color3.fromRGB(255, 245, 231),
+	OutlineColor2 = Color3.fromRGB(214, 126, 70),
+	AccentColor = Color3.fromRGB(239, 149, 84),
+	AccentColorDark = Color3.fromRGB(126, 63, 36),
+	CardColor = Color3.fromRGB(28, 21, 19),
+	CardColorAlt = Color3.fromRGB(56, 39, 32),
+	AccentSoft = Color3.fromRGB(255, 211, 168),
+	CommandCenterBarColor = Color3.fromRGB(33, 24, 22),
+	InputTextColor = Color3.fromRGB(255, 246, 237)
+}
 
 ScaledHolder = Instance.new("Frame")
 Scale = Instance.new("UIScale")
@@ -386,8 +412,23 @@ end
 
 Title.TextColor3 = Color3.new(1, 1, 1)
 Title.ZIndex = 10
-table.insert(shade1,Title)
-table.insert(text1,Title)
+
+local function getColorLuminance(color)
+	return (0.299 * color.R) + (0.587 * color.G) + (0.114 * color.B)
+end
+
+local function syncTitleContrast()
+	local isLightBackground = getColorLuminance(Title.BackgroundColor3) > 0.52
+	if isLightBackground then
+		Title.TextColor3 = Color3.fromRGB(18, 20, 24)
+		Title.TextStrokeColor3 = Color3.fromRGB(255, 255, 255)
+		Title.TextStrokeTransparency = 0.82
+	else
+		Title.TextColor3 = madaTheme.PrimaryTextColor
+		Title.TextStrokeColor3 = madaTheme.PrimaryBGColor
+		Title.TextStrokeTransparency = 0.55
+	end
+end
 
 Dark.Name = "Dark"
 Dark.Parent = Holder
@@ -738,10 +779,212 @@ Description.TextWrapped = true
 Description.ZIndex = 10
 table.insert(text1,Description)
 
+local function ensureCorner(guiObject, radius)
+	local corner = guiObject:FindFirstChild("IYCorner")
+	if not corner then
+		corner = Instance.new("UICorner")
+		corner.Name = "IYCorner"
+		corner.Parent = guiObject
+	end
+	corner.CornerRadius = UDim.new(0, radius)
+	return corner
+end
+
+local function ensureStroke(guiObject, color, transparency, thickness)
+	local stroke = guiObject:FindFirstChild("IYStroke")
+	if not stroke then
+		stroke = Instance.new("UIStroke")
+		stroke.Name = "IYStroke"
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Parent = guiObject
+	end
+	stroke.Color = color
+	stroke.Transparency = transparency
+	stroke.Thickness = thickness or 1
+	return stroke
+end
+
+local function ensureGradient(guiObject, name, colorA, colorB, rotation)
+	local gradient = guiObject:FindFirstChild(name)
+	if not gradient then
+		gradient = Instance.new("UIGradient")
+		gradient.Name = name
+		gradient.Parent = guiObject
+	end
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, colorA),
+		ColorSequenceKeypoint.new(1, colorB)
+	})
+	gradient.Rotation = rotation or 90
+	return gradient
+end
+
+local function ensureAccentBar(guiObject, name, colorA, colorB)
+	local accent = guiObject:FindFirstChild(name)
+	if not accent then
+		accent = Instance.new("Frame")
+		accent.Name = name
+		accent.BorderSizePixel = 0
+		accent.ZIndex = math.max(guiObject.ZIndex + 1, 11)
+		accent.Parent = guiObject
+	end
+	accent.BackgroundColor3 = colorA
+	accent.Position = UDim2.new(0, 12, 0, 8)
+	accent.Size = UDim2.new(1, -24, 0, 3)
+	ensureCorner(accent, 999)
+	ensureGradient(accent, name .. "Gradient", colorA, colorB, 0)
+	return accent
+end
+
+local function tweenHover(guiObject, properties)
+	TweenService:Create(guiObject, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), properties):Play()
+end
+
+local function attachButtonHover(button)
+	button.MouseEnter:Connect(function()
+		tweenHover(button, {BackgroundTransparency = 0.08})
+	end)
+	button.MouseLeave:Connect(function()
+		tweenHover(button, {BackgroundTransparency = 0})
+	end)
+end
+
+local function attachImageButtonHover(button, imageObject)
+	button.MouseEnter:Connect(function()
+		tweenHover(imageObject, {ImageTransparency = 0.05})
+	end)
+	button.MouseLeave:Connect(function()
+		tweenHover(imageObject, {ImageTransparency = 0.18})
+	end)
+end
+
+local function applyMadaTypography(root)
+	for _, child in root:GetDescendants() do
+		if child:IsA("TextLabel") then
+			if child == Credits or child.Name == "Description" then
+				child.Font = Enum.Font.GothamMedium
+			elseif child.Name == "Title" or child.Name == "Header" then
+				child.Font = Enum.Font.GothamBold
+			else
+				child.Font = Enum.Font.GothamSemibold
+			end
+		elseif child:IsA("TextButton") then
+			child.Font = Enum.Font.GothamSemibold
+		elseif child:IsA("TextBox") then
+			child.Font = (child == Cmdbar) and Enum.Font.GothamSemibold or Enum.Font.GothamMedium
+		elseif (child:IsA("ImageLabel") or child:IsA("ImageButton")) and child ~= Logo then
+			child.ImageColor3 = madaTheme.ImageColor
+		end
+	end
+end
+
+do
+	Holder.BackgroundColor3 = madaTheme.CardColorAlt
+	Holder.ClipsDescendants = true
+	ensureCorner(Holder, 18)
+	ensureStroke(Holder, madaTheme.OutlineColor2, 0.26, 1.2)
+	ensureGradient(Holder, "IYPanelGradient", madaTheme.CardColorAlt, madaTheme.CardColor, 130)
+	local holderAccent = ensureAccentBar(Holder, "IYPanelAccent", madaTheme.AccentColorDark, madaTheme.AccentColor)
+	holderAccent.Position = UDim2.new(0, 12, 0, 41)
+	holderAccent.Size = UDim2.new(1, -24, 0, 2)
+	holderAccent.ZIndex = 9
+
+	Title.BackgroundColor3 = madaTheme.TopbarColor
+	Title.TextXAlignment = Enum.TextXAlignment.Left
+	Title.TextYAlignment = Enum.TextYAlignment.Center
+	Title.TextSize = 17
+	Title.Font = Enum.Font.GothamBold
+	ensureCorner(Title, 18)
+	ensureStroke(Title, madaTheme.AccentSoft, 0.22, 1.05)
+	syncTitleContrast()
+
+	local cmdbarFill = Instance.new("Frame")
+	cmdbarFill.Name = "CmdbarFill"
+	cmdbarFill.Parent = Holder
+	cmdbarFill.BackgroundColor3 = madaTheme.CommandCenterBarColor
+	cmdbarFill.BorderSizePixel = 0
+	cmdbarFill.Position = UDim2.new(0, 5, 0, 22)
+	cmdbarFill.Size = UDim2.new(0, 240, 0, 21)
+	cmdbarFill.ZIndex = 9
+	table.insert(shade3, cmdbarFill)
+	ensureCorner(cmdbarFill, 10)
+	ensureStroke(cmdbarFill, madaTheme.OutlineColor2, 0.36, 1)
+
+	Cmdbar.Position = UDim2.new(0, 10, 0, 20)
+	Cmdbar.Size = UDim2.new(0, 230, 0, 25)
+	Cmdbar.ClearTextOnFocus = false
+	Cmdbar.Font = Enum.Font.GothamSemibold
+	Cmdbar.TextColor3 = madaTheme.InputTextColor
+	Cmdbar.PlaceholderColor3 = madaTheme.SecondaryTextColor
+	local titlePadding = Instance.new("UIPadding")
+	titlePadding.Name = "IYPadding"
+	titlePadding.PaddingLeft = UDim.new(0, 12)
+	titlePadding.Parent = Title
+
+	Dark.BackgroundColor3 = madaTheme.CardColor
+	Dark.Position = UDim2.new(0, 0, 0, 44)
+	Dark.Size = UDim2.new(0, 250, 0, 176)
+
+	Settings.BackgroundColor3 = madaTheme.CardColor
+	Settings.ClipsDescendants = true
+	ensureCorner(Settings, 18)
+	ensureStroke(Settings, madaTheme.OutlineColor2, 0.26, 1.15)
+	ensureGradient(Settings, "IYSettingsGradient", madaTheme.CardColor, madaTheme.PrimaryBGColor, 140)
+	ensureAccentBar(Settings, "IYSettingsAccent", madaTheme.AccentColor, madaTheme.AccentSoft)
+
+	Notification.BackgroundColor3 = madaTheme.CardColor
+	ensureCorner(Notification, 18)
+	ensureStroke(Notification, madaTheme.AccentColor, 0.18, 1.15)
+	ensureGradient(Notification, "IYNotificationGradient", madaTheme.CardColorAlt, madaTheme.CardColor, 20)
+
+	Title_2.BackgroundColor3 = madaTheme.TopbarColor
+	Title_2.TextColor3 = madaTheme.PrimaryTextColor
+	ensureCorner(Title_2, 18)
+
+	Tooltip.BackgroundColor3 = madaTheme.CardColor
+	ensureCorner(Tooltip, 16)
+	ensureStroke(Tooltip, madaTheme.OutlineColor2, 0.24, 1.05)
+	ensureGradient(Tooltip, "IYTooltipGradient", madaTheme.CardColorAlt, madaTheme.CardColor, 130)
+
+	Title_3.BackgroundColor3 = madaTheme.TopbarColor
+	Title_3.TextColor3 = madaTheme.PrimaryTextColor
+	ensureCorner(Title_3, 16)
+
+	PrefixBox.BackgroundColor3 = madaTheme.CommandCenterBarColor
+	PrefixBox.TextColor3 = madaTheme.InputTextColor
+	ensureCorner(PrefixBox, 8)
+	ensureStroke(PrefixBox, madaTheme.OutlineColor2, 0.36, 1)
+
+	Button.BackgroundColor3 = madaTheme.CardColorAlt
+	ensureCorner(Button, 8)
+	ensureStroke(Button, madaTheme.OutlineColor2, 0.34, 1)
+	On.BackgroundColor3 = madaTheme.AccentColor
+	ensureCorner(On, 6)
+
+	SettingsButton.ImageTransparency = 0.18
+	ReferenceButton.ImageTransparency = 0.18
+	SettingsButton.ImageColor3 = madaTheme.ImageColor
+	ReferenceButton.ImageColor3 = madaTheme.ImageColor
+	CloseImage.ImageColor3 = madaTheme.ImageColor
+	PinImage.ImageColor3 = madaTheme.ImageColor
+	attachImageButtonHover(SettingsButton, SettingsButton)
+	attachImageButtonHover(ReferenceButton, ReferenceButton)
+
+	for _, menuButton in {ColorsButton, Keybinds, Aliases, Positions, EventBind, Plugins} do
+		menuButton.BackgroundColor3 = madaTheme.CardColorAlt
+		ensureCorner(menuButton, 12)
+		ensureStroke(menuButton, madaTheme.OutlineColor2, 0.32, 1.05)
+		attachButtonHover(menuButton)
+	end
+
+	Credits.Font = Enum.Font.GothamMedium
+	Credits.TextColor3 = madaTheme.SecondaryTextColor
+end
+
 IntroBackground.Name = "IntroBackground"
 IntroBackground.Parent = Holder
 IntroBackground.Active = true
-IntroBackground.BackgroundColor3 = Color3.fromRGB(36, 36, 37)
+IntroBackground.BackgroundColor3 = madaTheme.CardColor
 IntroBackground.BorderSizePixel = 0
 IntroBackground.Position = UDim2.new(0, 0, 0, 45)
 IntroBackground.Size = UDim2.new(0, 250, 0, 175)
@@ -753,8 +996,9 @@ Logo.BackgroundTransparency = 1
 Logo.BorderSizePixel = 0
 Logo.Position = UDim2.new(0, 125, 0, 127)
 Logo.Size = UDim2.new(0, 10, 0, 10)
-Logo.Image = getcustomasset("infiniteyield/assets/logo.png")
+Logo.Image = getLogoAsset()
 Logo.ImageTransparency = 0
+Logo.Visible = true
 Logo.ZIndex = 10
 
 Credits.Name = "Credits"
@@ -765,7 +1009,7 @@ Credits.Position = UDim2.new(0, 0, 0.9, 30)
 Credits.Size = UDim2.new(0, 250, 0, 20)
 Credits.Font = Enum.Font.SourceSansLight
 Credits.FontSize = Enum.FontSize.Size14
-Credits.Text = "Edge // Zwolf // Moon // Toon // Peyton // ATP"
+Credits.Text = "z4trox"
 Credits.TextColor3 = Color3.new(1, 1, 1)
 Credits.ZIndex = 10
 
@@ -2062,6 +2306,22 @@ function readfileExploit()
 	end
 end
 
+function refreshTeleportSourceCache()
+	if not (readfileExploit() and writefileExploit()) then
+		return false
+	end
+
+	for _, path in ipairs(teleportSourcePaths) do
+		local success, result = readfile(path, true)
+		if success and type(result) == "string" and result:gsub("%s", "") ~= "" then
+			writefile(teleportSourceCacheName, result, true)
+			return true
+		end
+	end
+
+	return false
+end
+
 function isNumber(str)
 	if tonumber(str) ~= nil or str == "inf" then
 		return true
@@ -2916,12 +3176,12 @@ reference = (function()
 	end)
 end)()
 
-currentShade1 = Color3.fromRGB(36, 36, 37)
-currentShade2 = Color3.fromRGB(46, 46, 47)
-currentShade3 = Color3.fromRGB(78, 78, 79)
-currentText1 = Color3.new(1, 1, 1)
-currentText2 = Color3.new(0, 0, 0)
-currentScroll = Color3.fromRGB(78,78,79)
+currentShade1 = madaTheme.CardColor
+currentShade2 = madaTheme.CardColorAlt
+currentShade3 = madaTheme.CommandCenterBarColor
+currentText1 = madaTheme.PrimaryTextColor
+currentText2 = madaTheme.InputTextColor
+currentScroll = madaTheme.AccentColor
 
 defaultGuiScale = IsOnMobile and 0.9 or 1
 defaultsettings = {
@@ -3048,64 +3308,92 @@ end
 
 local loadedEventData = nil
 local jsonAttempts = 0
+
+local function hasSaveData(data)
+	return data ~= nil and tostring(data):gsub("%s", "") ~= ""
+end
+
+local function applySavedColor(colorData, fallback)
+	if not vtype(colorData, "table") then
+		return fallback
+	end
+
+	local r, g, b = tonumber(colorData[1]), tonumber(colorData[2]), tonumber(colorData[3])
+	if r and g and b then
+		return Color3.new(r, g, b)
+	end
+
+	return fallback
+end
+
+local function setupSaveFailure()
+	nosaves = true
+	useFactorySettings()
+	createPopup("File Error", "There was a problem writing a save file to your PC.\n\nPlease contact the developer/support team for your exploit and tell them writefile/readfile is not working.\n\nYour settings, keybinds, waypoints, and aliases will not save if you continue.\n\nThings to try:\n> Make sure a 'workspace' folder is located in the same folder as your exploit\n> If your exploit is inside of a zip/rar file, extract it.\n> Rejoin the game and try again or restart your PC and try again.")
+end
+
+local function rewriteDefaultSave()
+	writefile("IY_FE.iy", defaults, true)
+	task.wait()
+
+	local readSuccess, out = readfile("IY_FE.iy", true)
+	return readSuccess and hasSaveData(out)
+end
+
+local function applySaveSettings(json)
+	if vtype(json.prefix, "string") then prefix = json.prefix else prefix = ';' end
+	if vtype(json.StayOpen, "boolean") then StayOpen = json.StayOpen else StayOpen = false end
+	if vtype(json.guiScale, "number") then guiScale = json.guiScale else guiScale = defaultGuiScale end
+	if vtype(json.keepIY, "boolean") then KeepInfYield = json.keepIY else KeepInfYield = true end
+	if vtype(json.espTransparency, "number") then espTransparency = json.espTransparency else espTransparency = 0.3 end
+	if vtype(json.logsEnabled, "boolean") then logsEnabled = json.logsEnabled else logsEnabled = false end
+	if vtype(json.jLogsEnabled, "boolean") then jLogsEnabled = json.jLogsEnabled else jLogsEnabled = false end
+	if vtype(json.logsWebhook, "string") then logsWebhook = json.logsWebhook else logsWebhook = nil end
+	if vtype(json.aliases, "table") then aliases = json.aliases else aliases = {} end
+	if vtype(json.binds, "table") then binds = json.binds else binds = {} end
+	if vtype(json.spawnCmds, "table") then spawnCmds = json.spawnCmds end
+	if vtype(json.WayPoints, "table") then AllWaypoints = json.WayPoints else WayPoints = {} AllWaypoints = {} end
+	if vtype(json.PluginsTable, "table") then PluginsTable = json.PluginsTable else PluginsTable = {} end
+	currentShade1 = applySavedColor(json.currentShade1, currentShade1)
+	currentShade2 = applySavedColor(json.currentShade2, currentShade2)
+	currentShade3 = applySavedColor(json.currentShade3, currentShade3)
+	currentText1 = applySavedColor(json.currentText1, currentText1)
+	currentText2 = applySavedColor(json.currentText2, currentText2)
+	currentScroll = applySavedColor(json.currentScroll, currentScroll)
+	if vtype(json.eventBinds, "string") then loadedEventData = json.eventBinds end
+end
+
 function saves()
 	if writefileExploit() and readfileExploit() and jsonAttempts < 10 then
 		local readSuccess, out = readfile("IY_FE.iy", true)
 		if readSuccess then
-			if out ~= nil and tostring(out):gsub("%s", "") ~= "" then
+			if hasSaveData(out) then
 				local success, response = pcall(function()
 					local json = HttpService:JSONDecode(out)
-					if vtype(json.prefix, "string") then prefix = json.prefix else prefix = ';' end
-					if vtype(json.StayOpen, "boolean") then StayOpen = json.StayOpen else StayOpen = false end
-					if vtype(json.guiScale, "number") then guiScale = json.guiScale else guiScale = defaultGuiScale end
-					if vtype(json.keepIY, "boolean") then KeepInfYield = json.keepIY else KeepInfYield = true end
-					if vtype(json.espTransparency, "number") then espTransparency = json.espTransparency else espTransparency = 0.3 end
-					if vtype(json.logsEnabled, "boolean") then logsEnabled = json.logsEnabled else logsEnabled = false end
-					if vtype(json.jLogsEnabled, "boolean") then jLogsEnabled = json.jLogsEnabled else jLogsEnabled = false end
-					if vtype(json.logsWebhook, "string") then logsWebhook = json.logsWebhook else logsWebhook = nil end
-					if vtype(json.aliases, "table") then aliases = json.aliases else aliases = {} end
-					if vtype(json.binds, "table") then binds = json.binds else binds = {} end
-					if vtype(json.spawnCmds, "table") then spawnCmds = json.spawnCmds end
-					if vtype(json.WayPoints, "table") then AllWaypoints = json.WayPoints else WayPoints = {} AllWaypoints = {} end
-					if vtype(json.PluginsTable, "table") then PluginsTable = json.PluginsTable else PluginsTable = {} end
-					if vtype(json.currentShade1, "table") then currentShade1 = Color3.new(json.currentShade1[1],json.currentShade1[2],json.currentShade1[3]) end
-					if vtype(json.currentShade2, "table") then currentShade2 = Color3.new(json.currentShade2[1],json.currentShade2[2],json.currentShade2[3]) end
-					if vtype(json.currentShade3, "table") then currentShade3 = Color3.new(json.currentShade3[1],json.currentShade3[2],json.currentShade3[3]) end
-					if vtype(json.currentText1, "table") then currentText1 = Color3.new(json.currentText1[1],json.currentText1[2],json.currentText1[3]) end
-					if vtype(json.currentText2, "table") then currentText2 = Color3.new(json.currentText2[1],json.currentText2[2],json.currentText2[3]) end
-					if vtype(json.currentScroll, "table") then currentScroll = Color3.new(json.currentScroll[1],json.currentScroll[2],json.currentScroll[3]) end
-					if vtype(json.eventBinds, "string") then loadedEventData = json.eventBinds end
+					applySaveSettings(json)
 				end)
 				if not success then
 					jsonAttempts = jsonAttempts + 1
 					warn("Save Json Error:", response)
 					warn("Overwriting Save File")
-					writefile("IY_FE.iy", defaults, true)
-					wait()
-					saves()
+					if rewriteDefaultSave() then
+						saves()
+					else
+						setupSaveFailure()
+					end
 				end
 			else
-				writefile("IY_FE.iy", defaults, true)
-				wait()
-				local dReadSuccess, dOut = readfile("IY_FE.iy", true)
-				if dReadSuccess and dOut ~= nil and tostring(dOut):gsub("%s", "") ~= "" then
+				if rewriteDefaultSave() then
 					saves()
 				else
-					nosaves = true
-					useFactorySettings()
-					createPopup("File Error", "There was a problem writing a save file to your PC.\n\nPlease contact the developer/support team for your exploit and tell them writefile/readfile is not working.\n\nYour settings, keybinds, waypoints, and aliases will not save if you continue.\n\nThings to try:\n> Make sure a 'workspace' folder is located in the same folder as your exploit\n> If your exploit is inside of a zip/rar file, extract it.\n> Rejoin the game and try again or restart your PC and try again.")
+					setupSaveFailure()
 				end
 			end
 		else
-			writefile("IY_FE.iy", defaults, true)
-			wait()
-			local dReadSuccess, dOut = readfile("IY_FE.iy", true)
-			if dReadSuccess and dOut ~= nil and tostring(dOut):gsub("%s", "") ~= "" then
+			if rewriteDefaultSave() then
 				saves()
 			else
-				nosaves = true
-				useFactorySettings()
-				createPopup("File Error", "There was a problem writing a save file to your PC.\n\nPlease contact the developer/support team for your exploit and tell them writefile/readfile is not working.\n\nYour settings, keybinds, waypoints, and aliases will not save if you continue.\n\nThings to try:\n> Make sure a 'workspace' folder is located in the same folder as your exploit\n> If your exploit is inside of a zip/rar file, extract it.\n> Rejoin the game and try again or restart your PC and try again.")
+				setupSaveFailure()
 			end
 		end
 	else
@@ -3121,6 +3409,7 @@ function saves()
 end
 
 saves()
+refreshTeleportSourceCache()
 
 function updatesaves()
 	if nosaves == false and writefileExploit() then
@@ -3441,6 +3730,8 @@ function updateColors(color,ctype)
 		end
 		currentScroll = color
 	end
+
+	syncTitleContrast()
 end
 
 local colorpickerOpen = false
@@ -3859,12 +4150,12 @@ ColorsButton.MouseButton1Click:Connect(function()
 			updatesaves()
 		end
 		Npicker.Default = function(self)
-			updateColors(Color3.fromRGB(36, 36, 37),shade1)
-			updateColors(Color3.fromRGB(46, 46, 47),shade2)
-			updateColors(Color3.fromRGB(78, 78, 79),shade3)
-			updateColors(Color3.new(1, 1, 1),text1)
-			updateColors(Color3.new(0, 0, 0),text2)
-			updateColors(Color3.fromRGB(78,78,79),scroll)
+			updateColors(madaTheme.CardColor,shade1)
+			updateColors(madaTheme.CardColorAlt,shade2)
+			updateColors(madaTheme.CommandCenterBarColor,shade3)
+			updateColors(madaTheme.PrimaryTextColor,text1)
+			updateColors(madaTheme.InputTextColor,text2)
+			updateColors(madaTheme.AccentColor,scroll)
 			wait()
 			updatesaves()
 		end
@@ -6480,7 +6771,25 @@ local TeleportCheck = false
 Players.LocalPlayer.OnTeleport:Connect(function(State)
 	if KeepInfYield and (not TeleportCheck) and queueteleport then
 		TeleportCheck = true
-		queueteleport("loadstring(game:HttpGet('https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source'))()")
+		refreshTeleportSourceCache()
+		queueteleport([[
+			local iySource
+			local iyPaths = {"IY_FE.teleport.lua", "IY_FE_teleport.lua", "infiniteyield/source.lua", "source.lua", "infiniteyield/source", "source"}
+
+			for _, path in ipairs(iyPaths) do
+				local success, result = pcall(readfile, path)
+				if success and type(result) == "string" and result:gsub("%s", "") ~= "" then
+					iySource = result
+					break
+				end
+			end
+
+			if iySource then
+				loadstring(iySource)()
+			else
+				warn("Infinite Yield teleport reload failed: no local source file was found.")
+			end
+		]])
 	end
 end)
 
@@ -7001,8 +7310,223 @@ end)
 
 FLYING = false
 QEfly = true
-iyflyspeed = 1
+iyflyspeed = 3
 vehicleflyspeed = 1
+
+local madaFlyGyro = Instance.new("BodyGyro")
+madaFlyGyro.MaxTorque = Vector3.new(1, 1, 1) * 10 ^ 6
+madaFlyGyro.P = 10 ^ 6
+
+local madaFlyVelocity = Instance.new("BodyVelocity")
+madaFlyVelocity.MaxForce = Vector3.new(1, 1, 1) * 10 ^ 6
+madaFlyVelocity.P = 10 ^ 4
+
+local unmobilefly
+local madaFlyEnabled = false
+local madaFlyRenderConnection = nil
+local madaFlyMovement = {forward = 0, backward = 0, right = 0, left = 0}
+local madaFlyTouchThumbstick = false
+local madaFlyDeadZone = 0.15
+local madaFlyDeadZoneNormalized = 1 - madaFlyDeadZone
+local madaFlyActionNames = {
+	["IYMadaFlyForward"] = "forward",
+	["IYMadaFlyBackward"] = "backward",
+	["IYMadaFlyLeft"] = "left",
+	["IYMadaFlyRight"] = "right"
+}
+
+local function resetMadaFlyMovement()
+	madaFlyMovement = {forward = 0, backward = 0, right = 0, left = 0}
+end
+
+local function getMadaFlyControlModule()
+	local success, module = pcall(function()
+		return require(Players.LocalPlayer.PlayerScripts:WaitForChild("PlayerModule"):WaitForChild("ControlModule"))
+	end)
+	if success then
+		return module
+	end
+end
+
+local function isTouchOnMadaThumbstick(position)
+	local touchFrame = Players.LocalPlayer:FindFirstChild("TouchControlFrame", true)
+	if not touchFrame then
+		return false
+	end
+
+	local classicFrame = touchFrame:FindFirstChild("ThumbstickFrame")
+	local dynamicFrame = touchFrame:FindFirstChild("DynamicThumbstickFrame")
+	local stickFrame = (classicFrame and classicFrame.Visible) and classicFrame or dynamicFrame
+	if stickFrame then
+		local stickPosition = stickFrame.AbsolutePosition
+		local stickSize = stickFrame.AbsoluteSize
+		return position.X >= stickPosition.X and position.X <= (stickPosition.X + stickSize.X)
+			and position.Y >= stickPosition.Y and position.Y <= (stickPosition.Y + stickSize.Y)
+	end
+
+	return false
+end
+
+local function setMadaFlyState(speaker, enabled)
+	local character = speaker.Character or speaker.CharacterAdded:Wait()
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = getRoot(character)
+	if not humanoid or not root then
+		return false
+	end
+
+	madaFlyEnabled = enabled and true or false
+	FLYING = madaFlyEnabled
+	madaFlyGyro.Parent = madaFlyEnabled and root or nil
+	madaFlyVelocity.Parent = madaFlyEnabled and root or nil
+	madaFlyVelocity.Velocity = Vector3.new()
+
+	local animate = character:FindFirstChild("Animate")
+	if animate then
+		animate.Disabled = madaFlyEnabled
+	end
+
+	if madaFlyEnabled then
+		madaFlyGyro.CFrame = root.CFrame
+	end
+
+	return true
+end
+
+local function stopMadaFly(speaker)
+	madaFlyEnabled = false
+	FLYING = false
+	resetMadaFlyMovement()
+
+	if madaFlyRenderConnection then
+		madaFlyRenderConnection:Disconnect()
+		madaFlyRenderConnection = nil
+	end
+
+	madaFlyGyro.Parent = nil
+	madaFlyVelocity.Parent = nil
+	madaFlyVelocity.Velocity = Vector3.new()
+
+	local character = (speaker and speaker.Character) or Players.LocalPlayer.Character
+	if character then
+		local animate = character:FindFirstChild("Animate")
+		if animate then
+			animate.Disabled = false
+		end
+	end
+end
+
+local function updateMadaFly()
+	if not madaFlyEnabled then
+		return
+	end
+
+	local character = Players.LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = getRoot(character)
+	local camera = workspace.CurrentCamera
+	if not character or not humanoid or not root or not camera then
+		return
+	end
+
+	if madaFlyGyro.Parent ~= root then
+		madaFlyGyro.Parent = root
+	end
+	if madaFlyVelocity.Parent ~= root then
+		madaFlyVelocity.Parent = root
+	end
+
+	local animate = character:FindFirstChild("Animate")
+	if animate and not animate.Disabled then
+		animate.Disabled = true
+	end
+
+	local direction = camera.CFrame.RightVector * (madaFlyMovement.right - madaFlyMovement.left)
+		+ camera.CFrame.LookVector * (madaFlyMovement.forward - madaFlyMovement.backward)
+
+	if direction:Dot(direction) > 0 then
+		direction = direction.Unit
+	end
+
+	madaFlyGyro.CFrame = camera.CFrame
+	madaFlyVelocity.Velocity = direction * humanoid.WalkSpeed * iyflyspeed
+end
+
+local function startMadaFly(speaker, speedValue)
+	if speedValue and isNumber(speedValue) then
+		iyflyspeed = tonumber(speedValue) or math.huge
+	end
+
+	stopMadaFly(speaker)
+	if setMadaFlyState(speaker, true) then
+		madaFlyRenderConnection = RunService.RenderStepped:Connect(updateMadaFly)
+	end
+end
+
+local function stopAllFlyModes(speaker)
+	stopMadaFly(speaker)
+	if not IsOnMobile then
+		NOFLY()
+	else
+		unmobilefly(speaker)
+	end
+end
+
+local function madaFlyMovementBind(actionName, inputState)
+	local movementKey = madaFlyActionNames[actionName]
+	if not movementKey then
+		return Enum.ContextActionResult.Pass
+	end
+
+	if inputState == Enum.UserInputState.Begin then
+		madaFlyMovement[movementKey] = 1
+	elseif inputState == Enum.UserInputState.End or inputState == Enum.UserInputState.Cancel then
+		madaFlyMovement[movementKey] = 0
+	end
+
+	return Enum.ContextActionResult.Pass
+end
+
+ContextActionService:BindAction("IYMadaFlyForward", madaFlyMovementBind, false, Enum.PlayerActions.CharacterForward)
+ContextActionService:BindAction("IYMadaFlyBackward", madaFlyMovementBind, false, Enum.PlayerActions.CharacterBackward)
+ContextActionService:BindAction("IYMadaFlyLeft", madaFlyMovementBind, false, Enum.PlayerActions.CharacterLeft)
+ContextActionService:BindAction("IYMadaFlyRight", madaFlyMovementBind, false, Enum.PlayerActions.CharacterRight)
+
+UserInputService.TouchStarted:Connect(function(touch, gameProcessedEvent)
+	if gameProcessedEvent then
+		return
+	end
+	madaFlyTouchThumbstick = isTouchOnMadaThumbstick(touch.Position)
+end)
+
+UserInputService.TouchEnded:Connect(function()
+	if not madaFlyTouchThumbstick then
+		return
+	end
+	madaFlyTouchThumbstick = false
+	resetMadaFlyMovement()
+end)
+
+UserInputService.TouchMoved:Connect(function(touch, gameProcessedEvent)
+	if gameProcessedEvent or not madaFlyEnabled or not madaFlyTouchThumbstick then
+		return
+	end
+
+	local controlModule = getMadaFlyControlModule()
+	if not controlModule then
+		return
+	end
+
+	local moveVector = controlModule:GetMoveVector()
+	local leftRight = moveVector.X
+	local foreBack = moveVector.Z
+
+	madaFlyMovement.left = leftRight < -madaFlyDeadZone and -(leftRight - madaFlyDeadZone) / madaFlyDeadZoneNormalized or 0
+	madaFlyMovement.right = leftRight > madaFlyDeadZone and (leftRight - madaFlyDeadZone) / madaFlyDeadZoneNormalized or 0
+	madaFlyMovement.forward = foreBack < -madaFlyDeadZone and -(foreBack - madaFlyDeadZone) / madaFlyDeadZoneNormalized or 0
+	madaFlyMovement.backward = foreBack > madaFlyDeadZone and (foreBack - madaFlyDeadZone) / madaFlyDeadZoneNormalized or 0
+end)
+
 function sFLY(vfly)
 	local plr = Players.LocalPlayer
 	local char = plr.Character or plr.CharacterAdded:Wait()
@@ -7116,7 +7640,7 @@ local gyroHandlerName = randomString()
 local mfly1
 local mfly2
 
-local unmobilefly = function(speaker)
+unmobilefly = function(speaker)
 	pcall(function()
 		FLYING = false
 		local root = getRoot(speaker.Character)
@@ -7199,33 +7723,26 @@ local mobilefly = function(speaker, vfly)
 end
 
 addcmd('fly',{},function(args, speaker)
-	if not IsOnMobile then
-		NOFLY()
-		wait()
-		sFLY()
-	else
-		mobilefly(speaker)
-	end
-	if args[1] and isNumber(args[1]) then
-		iyflyspeed = args[1]
-	end
+	stopAllFlyModes(speaker)
+	task.wait()
+	startMadaFly(speaker, args[1] or iyflyspeed)
 end)
 
 addcmd('flyspeed',{'flysp'},function(args, speaker)
-	local speed = args[1] or 1
+	local speed = args[1] or iyflyspeed
 	if isNumber(speed) then
-		iyflyspeed = speed
+		iyflyspeed = tonumber(speed) or math.huge
 	end
 end)
 
 addcmd('unfly',{'nofly','novfly','unvehiclefly','novehiclefly','unvfly'},function(args, speaker)
-	if not IsOnMobile then NOFLY() else unmobilefly(speaker) end
+	stopAllFlyModes(speaker)
 end)
 
 addcmd('vfly',{'vehiclefly'},function(args, speaker)
+	stopAllFlyModes(speaker)
+	task.wait()
 	if not IsOnMobile then
-		NOFLY()
-		wait()
 		sFLY(true)
 	else
 		mobilefly(speaker, true)
@@ -7237,8 +7754,9 @@ end)
 
 addcmd('togglevfly',{},function(args, speaker)
 	if FLYING then
-		if not IsOnMobile then NOFLY() else unmobilefly(speaker) end
+		stopAllFlyModes(speaker)
 	else
+		stopAllFlyModes(speaker)
 		if not IsOnMobile then sFLY(true) else mobilefly(speaker, true) end
 	end
 end)
@@ -7260,9 +7778,11 @@ end)
 
 addcmd('togglefly',{},function(args, speaker)
 	if FLYING then
-		if not IsOnMobile then NOFLY() else unmobilefly(speaker) end
+		stopAllFlyModes(speaker)
 	else
-		if not IsOnMobile then sFLY() else mobilefly(speaker) end
+		stopAllFlyModes(speaker)
+		task.wait()
+		startMadaFly(speaker, iyflyspeed)
 	end
 end)
 
@@ -13070,6 +13590,8 @@ Scale:GetPropertyChangedSignal("Scale"):Connect(function()
 	end
 end)
 
+applyMadaTypography(ScaledHolder)
+
 updateColors(currentShade1,shade1)
 updateColors(currentShade2,shade2)
 updateColors(currentShade3,shade3)
@@ -13319,15 +13841,21 @@ task.spawn(function()
     task.wait()
     pcall(function()
         Credits:TweenPosition(UDim2.new(0, 0, 0.9, 0), "Out", "Quart", 0.2)
-        Logo:TweenSizeAndPosition(UDim2.new(0, 175, 0, 175), UDim2.new(0, 37, 0, 45), "Out", "Quart", 0.3)
+        if Logo.Visible and Logo.Image ~= "" then
+            Logo:TweenSizeAndPosition(UDim2.new(0, 175, 0, 175), UDim2.new(0, 37, 0, 45), "Out", "Quart", 0.3)
+        end
         task.wait(1)
         local OutInfo = TweenInfo.new(1.6809, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0, false, 0)
-        TweenService:Create(Logo, OutInfo, {ImageTransparency = 1}):Play()
+        if Logo.Visible and Logo.Image ~= "" then
+            TweenService:Create(Logo, OutInfo, {ImageTransparency = 1}):Play()
+        end
         TweenService:Create(IntroBackground, OutInfo, {BackgroundTransparency = 1}):Play()
         Credits:TweenPosition(UDim2.new(0, 0, 0.9, 30), "Out", "Quart", 0.2)
         task.wait(0.2)
     end)
-    Logo:Destroy()
+    if Logo then
+        Logo:Destroy()
+    end
     Credits:Destroy()
     IntroBackground:Destroy()
     minimizeHolder()
