@@ -120,6 +120,18 @@ local iyassets = {
 	["infiniteyield/assets/settings.png"] = "rbxassetid://1204397029"
 }
 
+local customAssetSources = {
+	["infiniteyield/assets/z4trox-logo.png"] = "https://raw.githubusercontent.com/Jfdedit3/z4trox/main/assets/z4trox-logo.png"
+}
+
+local logoAssetCandidates = {
+	"infiniteyield/assets/z4trox-logo.png",
+	"z4trox-logo.png",
+	"infiniteyield/assets/z4trox logo.png",
+	"z4trox logo.png",
+	"infiniteyield/assets/logo.png"
+}
+
 local function getcustomasset(asset)
 	if waxgetcustomasset then
 		local success, result = pcall(function()
@@ -133,11 +145,25 @@ local function getcustomasset(asset)
 end
 
 local function getLogoAsset()
-	for _, asset in {"infiniteyield/assets/z4trox logo.png", "z4trox logo.png", "infiniteyield/assets/logo.png"} do
+	for _, asset in logoAssetCandidates do
 		local result = getcustomasset(asset)
 		if result ~= nil and result ~= "" then
 			return result
 		end
+	end
+end
+
+local function downloadAssetIfMissing(path, source)
+	if isfile(path) then
+		return
+	end
+
+	local success, data = pcall(function()
+		return game:HttpGet(source)
+	end)
+
+	if success and data and data ~= "" then
+		writefile(path, data)
 	end
 end
 
@@ -150,9 +176,10 @@ if makefolder and isfolder and writefile and isfile then
 			end
 		end
 		for path in iyassets do
-			if not isfile(path) then
-				writefile(path, game:HttpGet((path:gsub("infiniteyield/", assets))))
-			end
+			downloadAssetIfMissing(path, path:gsub("infiniteyield/", assets))
+		end
+		for path, source in customAssetSources do
+			downloadAssetIfMissing(path, source)
 		end
 		if IsOnMobile then writefile("infiniteyield/assets/.nomedia", "") end
 	end)
