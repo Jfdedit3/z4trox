@@ -1,24 +1,23 @@
-# Infinite Yield
+# z4trox
 
-The best command line script for roblox.
+Customized Infinite Yield build for z4trox.
 
 [![](https://dcbadge.limes.pink/api/server/https://discord.gg/78ZuWSq)](https://discord.gg/78ZuWSq)
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Jfdedit3/z4trox/main/source.lua"))()
 ```
 
  - Currently 400 commands
  - Open Source
  - 8+ years of development
 
-## Developers
+## Credits
 
-### Creator: [Edge](https://github.com/EdgeIY)
-### Developers: [Moon](https://github.com/LorekeeperZinnia), [Zwolf](https://github.com/luatsuki), [Hunter](https://github.com/tooslzy), [Toon](https://github.com/Toon-arch), [Peyton](https://github.com/peyton2465), [ATP](https://github.com/ionizedparticle)
+Based on [Infinite Yield](https://github.com/EdgeIY/infiniteyield), customized in this repository for z4trox.
 
 ## Usage
-You can learn how to use all the features of this script in [the wiki](https://github.com/EdgeIY/infiniteyield/wiki)!
+You can learn how to use the core Infinite Yield features in [the original wiki](https://github.com/EdgeIY/infiniteyield/wiki).
 
 ## Contributing
-There is no specific rules on contributing (as of now) just open a [pull request](https://github.com/EdgeIY/infiniteyield/pulls) and if it checks out we will merge it!
+Open a pull request in this repository if you want to improve the customized build.
