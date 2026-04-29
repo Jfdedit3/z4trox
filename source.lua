@@ -3334,6 +3334,732 @@ function createPopup(title, text)
 	end)
 end
 
+local scriptBloxImageCache = {}
+local scriptBloxImageCacheCounter = 0
+
+local function scriptBloxUrlEncode(value)
+	local text = tostring(value or "")
+	local success, encoded = pcall(function()
+		return HttpService:UrlEncode(text)
+	end)
+	if success and type(encoded) == "string" then
+		return encoded
+	end
+
+	text = text:gsub("\n", "\r\n")
+	text = text:gsub("([^%w%-_%.~ ])", function(character)
+		return string.format("%%%02X", string.byte(character))
+	end)
+	return (text:gsub(" ", "%%20"))
+end
+
+local function scriptBloxHttpGet(url)
+	if httprequest then
+		local success, response = pcall(function()
+			return httprequest({
+				Url = url,
+				Method = "GET"
+			})
+		end)
+		if success and type(response) == "table" and type(response.Body) == "string" and response.Body ~= "" then
+			local statusCode = tonumber(response.StatusCode or response.Status or 200) or 200
+			if response.Success ~= false and statusCode >= 200 and statusCode < 300 then
+				return true, response.Body
+			end
+		end
+	end
+
+	local success, body = pcall(function()
+		return game:HttpGet(url)
+	end)
+	return success and type(body) == "string" and body ~= "", body
+end
+
+local function scriptBloxJsonGet(url)
+	local success, body = scriptBloxHttpGet(url)
+	if not success then
+		return false
+	end
+
+	local decodeSuccess, data = pcall(function()
+		return HttpService:JSONDecode(body)
+	end)
+
+	return decodeSuccess and type(data) == "table", data
+end
+
+local function normalizeScriptBloxImageUrl(imageUrl)
+	imageUrl = tostring(imageUrl or "")
+	if imageUrl == "" then
+		return ""
+	end
+
+	if imageUrl:find("^rbxasset") or imageUrl:find("^rbxthumb") then
+		return imageUrl
+	end
+
+	if imageUrl:sub(1, 2) == "//" then
+		return "https:" .. imageUrl
+	end
+
+	if imageUrl:sub(1, 1) == "/" then
+		return "https://scriptblox.com" .. imageUrl
+	end
+
+	return imageUrl
+end
+
+local function cacheScriptBloxImage(imageUrl)
+	imageUrl = normalizeScriptBloxImageUrl(imageUrl)
+	if imageUrl == "" then
+		return ""
+	end
+
+	if imageUrl:find("^rbxasset") or imageUrl:find("^rbxthumb") then
+		return imageUrl
+	end
+
+	if scriptBloxImageCache[imageUrl] then
+		return scriptBloxImageCache[imageUrl]
+	end
+
+	if not (writefile and makefolder and isfolder and waxgetcustomasset) then
+		return ""
+	end
+
+	local folder = "infiniteyield/assets/scriptblox"
+	pcall(function()
+		if not isfolder(folder) then
+			makefolder(folder)
+		end
+	end)
+
+	local extension = imageUrl:lower():match("%.([%w]+)%??") or "png"
+	if extension == "jpeg" then
+		extension = "jpg"
+	elseif extension ~= "png" and extension ~= "jpg" then
+		extension = "png"
+	end
+
+	scriptBloxImageCacheCounter = scriptBloxImageCacheCounter + 1
+	local path = folder .. "/image_" .. tostring(scriptBloxImageCacheCounter) .. "." .. extension
+	local success, data = scriptBloxHttpGet(imageUrl)
+	if not success or type(data) ~= "string" or data == "" then
+		return ""
+	end
+
+	local writeSuccess = pcall(function()
+		writefile(path, data)
+	end)
+	if not writeSuccess then
+		return ""
+	end
+
+	local assetSuccess, asset = pcall(function()
+		return getcustomasset(path)
+	end)
+	if assetSuccess and type(asset) == "string" and asset ~= "" then
+		scriptBloxImageCache[imageUrl] = asset
+		return asset
+	end
+
+	return ""
+end
+
+local function getScriptBloxImage(scriptInfo)
+	if type(scriptInfo) ~= "table" then
+		return ""
+	end
+
+	if type(scriptInfo.image) == "string" and scriptInfo.image ~= "" then
+		return normalizeScriptBloxImageUrl(scriptInfo.image)
+	end
+
+	return ""
+end
+
+local function openScriptBloxGui(defaultQuery)
+	local existing = ScaledHolder:FindFirstChild("IYScriptBlox")
+	if existing then
+		existing.Visible = true
+		existing.Position = UDim2.new(0.5, 0, 0, -math.floor(existing.Size.Y.Offset * 0.5 + 24))
+		existing:TweenPosition(UDim2.new(0.5, 0, 0.5, 0), "InOut", "Quart", 0.25, true)
+
+		local existingSearch = existing:FindFirstChild("Search", true)
+		if existingSearch and existingSearch:IsA("TextBox") then
+			if defaultQuery and tostring(defaultQuery) ~= "" then
+				existingSearch.Text = tostring(defaultQuery)
+			end
+			existingSearch:CaptureFocus()
+		end
+		return
+	end
+
+	local viewportSize = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(460, 420)
+	local panelWidth = math.min(460, math.max(310, viewportSize.X - 32))
+	local panelHeight = math.min(420, math.max(320, viewportSize.Y - 96))
+	local panel = Instance.new("Frame")
+	panel.Name = "IYScriptBlox"
+	panel.Parent = ScaledHolder
+	panel.AnchorPoint = Vector2.new(0.5, 0.5)
+	panel.Position = UDim2.new(0.5, 0, 0, -math.floor(panelHeight * 0.5 + 24))
+	panel.Size = UDim2.fromOffset(panelWidth, panelHeight)
+	panel.BackgroundColor3 = currentShade1
+	panel.BorderSizePixel = 0
+	panel.ClipsDescendants = true
+	panel.ZIndex = 20
+	ensureCorner(panel, 18)
+	ensureStroke(panel, currentScroll, 0.18, 1.15)
+	ensureGradient(panel, "IYScriptBloxGradient", currentShade2, currentShade1, 135)
+	dragGUI(panel)
+
+	local topbar = Instance.new("Frame")
+	topbar.Name = "Topbar"
+	topbar.Parent = panel
+	topbar.BackgroundColor3 = currentShade2
+	topbar.BorderSizePixel = 0
+	topbar.Size = UDim2.new(1, 0, 0, 42)
+	topbar.ZIndex = 21
+	ensureCorner(topbar, 18)
+	ensureStroke(topbar, madaTheme.AccentSoft, 0.26, 1)
+	ensureAccentBar(topbar, "IYScriptBloxAccent", madaTheme.AccentColorDark, currentScroll)
+
+	local titleLabel = Instance.new("TextLabel")
+	titleLabel.Name = "Title"
+	titleLabel.Parent = topbar
+	titleLabel.BackgroundTransparency = 1
+	titleLabel.Position = UDim2.new(0, 16, 0, 0)
+	titleLabel.Size = UDim2.new(1, -58, 1, 0)
+	titleLabel.Font = Enum.Font.GothamBold
+	titleLabel.Text = "ScriptBlox Search"
+	titleLabel.TextColor3 = currentText1
+	titleLabel.TextSize = 15
+	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+	titleLabel.ZIndex = 22
+
+	local closeButton = Instance.new("TextButton")
+	closeButton.Name = "Close"
+	closeButton.Parent = topbar
+	closeButton.AnchorPoint = Vector2.new(1, 0.5)
+	closeButton.Position = UDim2.new(1, -12, 0.5, 0)
+	closeButton.Size = UDim2.fromOffset(28, 28)
+	closeButton.BackgroundTransparency = 1
+	closeButton.Text = ""
+	closeButton.AutoButtonColor = false
+	closeButton.ZIndex = 22
+
+	local closeImage = Instance.new("ImageLabel")
+	closeImage.Name = "Image"
+	closeImage.Parent = closeButton
+	closeImage.AnchorPoint = Vector2.new(0.5, 0.5)
+	closeImage.Position = UDim2.new(0.5, 0, 0.5, 0)
+	closeImage.Size = UDim2.fromOffset(12, 12)
+	closeImage.BackgroundTransparency = 1
+	closeImage.Image = getcustomasset("infiniteyield/assets/close.png")
+	closeImage.ImageColor3 = madaTheme.ImageColor
+	closeImage.ImageTransparency = 0.18
+	closeImage.ZIndex = 23
+	attachImageButtonHover(closeButton, closeImage)
+
+	local searchBox = Instance.new("TextBox")
+	searchBox.Name = "Search"
+	searchBox.Parent = panel
+	searchBox.Position = UDim2.new(0, 16, 0, 56)
+	searchBox.Size = UDim2.new(1, -32, 0, 38)
+	searchBox.BackgroundColor3 = currentShade3
+	searchBox.BorderSizePixel = 0
+	searchBox.ClearTextOnFocus = false
+	searchBox.Font = Enum.Font.GothamSemibold
+	searchBox.PlaceholderColor3 = madaTheme.SecondaryTextColor
+	searchBox.PlaceholderText = "Search scripts in real time..."
+	searchBox.Text = tostring(defaultQuery or "")
+	searchBox.TextColor3 = currentText2
+	searchBox.TextSize = 14
+	searchBox.TextXAlignment = Enum.TextXAlignment.Left
+	searchBox.ZIndex = 21
+	ensureCorner(searchBox, 12)
+	ensureStroke(searchBox, currentScroll, 0.28, 1)
+
+	local statusLabel = Instance.new("TextLabel")
+	statusLabel.Name = "Status"
+	statusLabel.Parent = panel
+	statusLabel.BackgroundTransparency = 1
+	statusLabel.Position = UDim2.new(0, 16, 0, 100)
+	statusLabel.Size = UDim2.new(1, -32, 0, 24)
+	statusLabel.Font = Enum.Font.GothamMedium
+	statusLabel.Text = "Type at least 2 characters to search."
+	statusLabel.TextColor3 = madaTheme.SecondaryTextColor
+	statusLabel.TextSize = 12
+	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+	statusLabel.ZIndex = 21
+
+	local results = Instance.new("ScrollingFrame")
+	results.Name = "Results"
+	results.Parent = panel
+	results.BackgroundTransparency = 1
+	results.BorderSizePixel = 0
+	results.Position = UDim2.new(0, 16, 0, 130)
+	results.Size = UDim2.new(1, -32, 1, -194)
+	results.CanvasSize = UDim2.new(0, 0, 0, 0)
+	results.ScrollBarImageColor3 = currentScroll
+	results.ScrollBarThickness = 6
+	results.TopImage = "rbxasset://textures/ui/Scroll/scroll-middle.png"
+	results.MidImage = "rbxasset://textures/ui/Scroll/scroll-middle.png"
+	results.BottomImage = "rbxasset://textures/ui/Scroll/scroll-middle.png"
+	results.ZIndex = 21
+
+	local resultsLayout = Instance.new("UIListLayout")
+	resultsLayout.Parent = results
+	resultsLayout.Padding = UDim.new(0, 8)
+	resultsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+	local pager = Instance.new("Frame")
+	pager.Name = "Pager"
+	pager.Parent = panel
+	pager.AnchorPoint = Vector2.new(0.5, 1)
+	pager.Position = UDim2.new(0.5, 0, 1, -30)
+	pager.Size = UDim2.new(1, -32, 0, 26)
+	pager.BackgroundTransparency = 1
+	pager.ZIndex = 21
+
+	local prevPageButton = Instance.new("TextButton")
+	prevPageButton.Name = "Prev"
+	prevPageButton.Parent = pager
+	prevPageButton.AnchorPoint = Vector2.new(0, 0.5)
+	prevPageButton.Position = UDim2.new(0, 0, 0.5, 0)
+	prevPageButton.Size = UDim2.fromOffset(72, 26)
+	prevPageButton.BackgroundColor3 = currentShade3
+	prevPageButton.BorderSizePixel = 0
+	prevPageButton.Font = Enum.Font.GothamBold
+	prevPageButton.Text = "< Prev"
+	prevPageButton.TextColor3 = currentText1
+	prevPageButton.TextSize = 11
+	prevPageButton.AutoButtonColor = false
+	prevPageButton.ZIndex = 22
+	ensureCorner(prevPageButton, 8)
+	ensureStroke(prevPageButton, currentScroll, 0.25, 1)
+	attachButtonHover(prevPageButton)
+
+	local nextPageButton = Instance.new("TextButton")
+	nextPageButton.Name = "Next"
+	nextPageButton.Parent = pager
+	nextPageButton.AnchorPoint = Vector2.new(1, 0.5)
+	nextPageButton.Position = UDim2.new(1, 0, 0.5, 0)
+	nextPageButton.Size = UDim2.fromOffset(72, 26)
+	nextPageButton.BackgroundColor3 = currentShade3
+	nextPageButton.BorderSizePixel = 0
+	nextPageButton.Font = Enum.Font.GothamBold
+	nextPageButton.Text = "Next >"
+	nextPageButton.TextColor3 = currentText1
+	nextPageButton.TextSize = 11
+	nextPageButton.AutoButtonColor = false
+	nextPageButton.ZIndex = 22
+	ensureCorner(nextPageButton, 8)
+	ensureStroke(nextPageButton, currentScroll, 0.25, 1)
+	attachButtonHover(nextPageButton)
+
+	local pageInfo = Instance.new("TextLabel")
+	pageInfo.Name = "PageInfo"
+	pageInfo.Parent = pager
+	pageInfo.AnchorPoint = Vector2.new(0.5, 0.5)
+	pageInfo.Position = UDim2.new(0.5, 0, 0.5, 0)
+	pageInfo.Size = UDim2.new(0, 120, 1, 0)
+	pageInfo.BackgroundTransparency = 1
+	pageInfo.Font = Enum.Font.GothamSemibold
+	pageInfo.Text = "Page 1 / 1"
+	pageInfo.TextColor3 = madaTheme.SecondaryTextColor
+	pageInfo.TextSize = 11
+	pageInfo.ZIndex = 22
+
+	local footer = Instance.new("TextLabel")
+	footer.Name = "Footer"
+	footer.Parent = panel
+	footer.AnchorPoint = Vector2.new(0.5, 1)
+	footer.Position = UDim2.new(0.5, 0, 1, -8)
+	footer.Size = UDim2.new(1, -32, 0, 20)
+	footer.BackgroundTransparency = 1
+	footer.Font = Enum.Font.GothamMedium
+	footer.Text = "Powered by ScriptBlox.com"
+	footer.TextColor3 = madaTheme.SecondaryTextColor
+	footer.TextSize = 11
+	footer.TextXAlignment = Enum.TextXAlignment.Center
+	footer.ZIndex = 21
+
+	local function setStatus(text, color)
+		statusLabel.Text = tostring(text or "")
+		statusLabel.TextColor3 = color or madaTheme.SecondaryTextColor
+	end
+
+	local function copyScriptBloxValue(value, label)
+		if type(value) ~= "string" or value == "" then
+			notify("ScriptBlox", tostring(label or "Nothing") .. " to copy was returned.")
+			return
+		end
+
+		toClipboard(value)
+	end
+
+	local function runScriptBloxSource(source, title)
+		if type(source) ~= "string" or source == "" then
+			notify("ScriptBlox", "No script source was returned.")
+			return
+		end
+
+		if not loadstring then
+			notify("ScriptBlox", "Your exploit does not support loadstring.")
+			return
+		end
+
+		local compiled, compileError = loadstring(source)
+		if type(compiled) ~= "function" then
+			warn("[z4trox] ScriptBlox compile failed:", compileError)
+			notify("ScriptBlox", "Could not compile " .. tostring(title or "script") .. ".")
+			return
+		end
+
+		task.spawn(function()
+			local runSuccess, runError = pcall(compiled)
+			if runSuccess then
+				notify("ScriptBlox", "Executed " .. tostring(title or "script") .. ".")
+			else
+				warn("[z4trox] ScriptBlox execution failed:", runError)
+				notify("ScriptBlox", "Script failed. Check console.")
+			end
+		end)
+	end
+
+	local function createActionButton(parent, text, position, callback)
+		local button = Instance.new("TextButton")
+		button.Parent = parent
+		button.Position = position
+		button.Size = UDim2.fromOffset(52, 24)
+		button.BackgroundColor3 = currentShade3
+		button.BorderSizePixel = 0
+		button.Font = Enum.Font.GothamBold
+		button.Text = text
+		button.TextColor3 = currentText1
+		button.TextSize = 10
+		button.AutoButtonColor = false
+		button.ZIndex = 23
+		ensureCorner(button, 8)
+		ensureStroke(button, currentScroll, 0.2, 1)
+		attachButtonHover(button)
+		button.MouseButton1Click:Connect(callback)
+		return button
+	end
+
+	local function clearResults()
+		for _, child in ipairs(results:GetChildren()) do
+			if child ~= resultsLayout then
+				child:Destroy()
+			end
+		end
+		results.CanvasPosition = Vector2.new(0, 0)
+	end
+
+	resultsLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		results.CanvasSize = UDim2.new(0, 0, 0, resultsLayout.AbsoluteContentSize.Y + 8)
+	end)
+
+	local searchToken = 0
+	local currentPage = 1
+	local totalPages = 1
+	local dangerColor = Color3.fromRGB(214, 92, 92)
+
+	local function updatePager(page, pages)
+		totalPages = math.max(1, tonumber(pages) or 1)
+		currentPage = math.min(math.max(1, tonumber(page) or 1), totalPages)
+		pageInfo.Text = "Page " .. tostring(currentPage) .. " / " .. tostring(totalPages)
+
+		local canGoBack = currentPage > 1
+		local canGoNext = currentPage < totalPages
+
+		prevPageButton.Active = canGoBack
+		nextPageButton.Active = canGoNext
+		prevPageButton.TextTransparency = canGoBack and 0 or 0.55
+		nextPageButton.TextTransparency = canGoNext and 0 or 0.55
+		prevPageButton.BackgroundTransparency = canGoBack and 0 or 0.35
+		nextPageButton.BackgroundTransparency = canGoNext and 0 or 0.35
+	end
+
+	local function addResult(scriptInfo, index)
+		local title = tostring(scriptInfo.title or "Untitled")
+		local gameName = "Universal"
+		if type(scriptInfo.game) == "table" and scriptInfo.game.name then
+			gameName = tostring(scriptInfo.game.name)
+		end
+
+		local source = tostring(scriptInfo.script or "")
+		local imageUrl = getScriptBloxImage(scriptInfo)
+		local meta = {
+			gameName,
+			tostring(scriptInfo.views or 0) .. " views",
+			scriptInfo.verified and "verified" or "unverified"
+		}
+		if scriptInfo.key then
+			table.insert(meta, "key")
+		end
+		if scriptInfo.isPatched then
+			table.insert(meta, "patched")
+		end
+
+		local card = Instance.new("Frame")
+		card.Name = "Result"
+		card.Parent = results
+		card.LayoutOrder = index
+		card.Size = UDim2.new(1, -6, 0, 108)
+		card.BackgroundColor3 = currentShade2
+		card.BorderSizePixel = 0
+		card.ZIndex = 22
+		ensureCorner(card, 12)
+		ensureStroke(card, currentScroll, 0.36, 1)
+
+		local thumbnail = Instance.new("ImageLabel")
+		thumbnail.Name = "Thumbnail"
+		thumbnail.Parent = card
+		thumbnail.BackgroundColor3 = currentShade3
+		thumbnail.BorderSizePixel = 0
+		thumbnail.Image = ""
+		thumbnail.ImageColor3 = Color3.new(1, 1, 1)
+		thumbnail.Position = UDim2.new(0, 10, 0, 10)
+		thumbnail.ScaleType = Enum.ScaleType.Crop
+		thumbnail.Size = UDim2.fromOffset(72, 72)
+		thumbnail.ZIndex = 23
+		ensureCorner(thumbnail, 10)
+		ensureStroke(thumbnail, currentScroll, 0.48, 1)
+
+		local thumbnailPlaceholder = Instance.new("TextLabel")
+		thumbnailPlaceholder.Name = "Placeholder"
+		thumbnailPlaceholder.Parent = thumbnail
+		thumbnailPlaceholder.BackgroundTransparency = 1
+		thumbnailPlaceholder.Size = UDim2.fromScale(1, 1)
+		thumbnailPlaceholder.Font = Enum.Font.GothamBold
+		thumbnailPlaceholder.Text = imageUrl == "" and "No\nimage" or "Loading"
+		thumbnailPlaceholder.TextColor3 = madaTheme.SecondaryTextColor
+		thumbnailPlaceholder.TextSize = 10
+		thumbnailPlaceholder.TextTransparency = 0.12
+		thumbnailPlaceholder.TextWrapped = true
+		thumbnailPlaceholder.ZIndex = 24
+
+		task.spawn(function()
+			local displayImage = cacheScriptBloxImage(imageUrl)
+			if thumbnail.Parent then
+				thumbnail.Image = displayImage
+				if displayImage ~= "" then
+					thumbnailPlaceholder.TextTransparency = 1
+				else
+					thumbnailPlaceholder.Text = imageUrl == "" and "No\nimage" or "Image\nunavailable"
+					thumbnailPlaceholder.TextTransparency = 0.12
+				end
+			end
+		end)
+
+		local titleText = Instance.new("TextLabel")
+		titleText.Name = "ResultTitle"
+		titleText.Parent = card
+		titleText.BackgroundTransparency = 1
+		titleText.Position = UDim2.new(0, 90, 0, 8)
+		titleText.Size = UDim2.new(1, -102, 0, 20)
+		titleText.Font = Enum.Font.GothamBold
+		titleText.Text = title
+		titleText.TextColor3 = currentText1
+		titleText.TextSize = 13
+		titleText.TextTruncate = Enum.TextTruncate.AtEnd
+		titleText.TextXAlignment = Enum.TextXAlignment.Left
+		titleText.ZIndex = 23
+
+		local metaText = Instance.new("TextLabel")
+		metaText.Name = "Meta"
+		metaText.Parent = card
+		metaText.BackgroundTransparency = 1
+		metaText.Position = UDim2.new(0, 90, 0, 30)
+		metaText.Size = UDim2.new(1, -102, 0, 42)
+		metaText.Font = Enum.Font.GothamMedium
+		metaText.Text = table.concat(meta, "  |  ")
+		metaText.TextColor3 = madaTheme.SecondaryTextColor
+		metaText.TextSize = 11
+		metaText.TextWrapped = true
+		metaText.TextXAlignment = Enum.TextXAlignment.Left
+		metaText.TextYAlignment = Enum.TextYAlignment.Top
+		metaText.ZIndex = 23
+
+		createActionButton(card, "Run", UDim2.new(0, 90, 1, -30), function()
+			runScriptBloxSource(source, title)
+		end)
+
+		createActionButton(card, "Copy", UDim2.new(0, 146, 1, -30), function()
+			copyScriptBloxValue(source, "Script")
+		end)
+
+		createActionButton(card, "Image", UDim2.new(0, 202, 1, -30), function()
+			copyScriptBloxValue(imageUrl, "Image URL")
+		end)
+	end
+
+	local function buildScriptBloxQueries(query)
+		local base = tostring(query or ""):gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
+		local queries = {}
+		local seen = {}
+
+		local function add(value)
+			value = tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			if value ~= "" and not seen[value:lower()] then
+				seen[value:lower()] = true
+				table.insert(queries, value)
+			end
+		end
+
+		add(base)
+
+		if base:find("%s") then
+			add(base:gsub("%s+", "-"))
+			add(base:gsub("%s+", ""))
+			for word in base:gmatch("%S+") do
+				if #word >= 2 then
+					add(word)
+				end
+			end
+		end
+
+		return queries
+	end
+
+	updatePager(1, 1)
+
+	local function searchScriptBlox(query, token, page)
+		query = tostring(query or ""):gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
+		page = math.max(1, tonumber(page) or currentPage or 1)
+		if #query < 2 then
+			clearResults()
+			setStatus("Type at least 2 characters to search.")
+			updatePager(1, 1)
+			return
+		end
+
+		clearResults()
+		setStatus("Searching ScriptBlox... page " .. tostring(page))
+
+		task.spawn(function()
+			local bestScripts
+			local usedQuery = query
+			local usedStrictSearch = true
+			local bestTotalPages = 1
+			local hadRequestSuccess = false
+
+			for _, strictSearch in ipairs({true, false}) do
+				for _, candidate in ipairs(buildScriptBloxQueries(query)) do
+					local url = "https://scriptblox.com/api/script/search?q=" ..
+						scriptBloxUrlEncode(candidate) ..
+						"&page=" ..
+						tostring(page) ..
+						"&max=8&sortBy=updatedAt&order=desc&strict=" ..
+						(strictSearch and "true" or "false")
+					local success, data = scriptBloxJsonGet(url)
+					if token ~= searchToken or not panel.Parent then
+						return
+					end
+
+					if success and type(data) == "table" then
+						hadRequestSuccess = true
+						local result = data.result
+						local candidateTotalPages = math.max(1, tonumber(result and result.totalPages) or 1)
+						bestTotalPages = math.max(bestTotalPages, candidateTotalPages)
+						local scripts = result and result.scripts
+						if type(scripts) == "table" and #scripts > 0 then
+							bestScripts = scripts
+							usedQuery = candidate
+							usedStrictSearch = strictSearch
+							bestTotalPages = candidateTotalPages
+							break
+						end
+					end
+				end
+
+				if bestScripts then
+					break
+				end
+			end
+
+			if token ~= searchToken or not panel.Parent then
+				return
+			end
+
+			if not hadRequestSuccess then
+				updatePager(page, 1)
+				setStatus("ScriptBlox request failed.", dangerColor)
+				return
+			end
+
+			if type(bestScripts) ~= "table" or #bestScripts == 0 then
+				updatePager(page, bestTotalPages)
+				setStatus("No results found. Tried phrase and spaced variants.", madaTheme.SecondaryTextColor)
+				return
+			end
+
+			updatePager(page, bestTotalPages)
+			local matchLabel = usedStrictSearch and "" or " relaxed"
+			if usedQuery ~= query then
+				setStatus("Showing " .. tostring(math.min(#bestScripts, 8)) .. matchLabel .. " result(s) for '" .. usedQuery .. "' on page " .. tostring(currentPage) .. ".")
+			else
+				setStatus("Showing " .. tostring(math.min(#bestScripts, 8)) .. matchLabel .. " result(s) on page " .. tostring(currentPage) .. ".")
+			end
+
+			for index, scriptInfo in ipairs(bestScripts) do
+				if index > 8 then
+					break
+				end
+				addResult(scriptInfo, index)
+			end
+		end)
+	end
+
+	local function queueScriptBloxSearch(page)
+		currentPage = math.max(1, tonumber(page) or 1)
+		searchToken = searchToken + 1
+		local token = searchToken
+		local query = searchBox.Text
+		local pageToSearch = currentPage
+		task.delay(0.42, function()
+			if token == searchToken and panel.Parent then
+				searchScriptBlox(query, token, pageToSearch)
+			end
+		end)
+	end
+
+	searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+		queueScriptBloxSearch(1)
+	end)
+
+	prevPageButton.MouseButton1Click:Connect(function()
+		if currentPage > 1 then
+			queueScriptBloxSearch(currentPage - 1)
+		end
+	end)
+
+	nextPageButton.MouseButton1Click:Connect(function()
+		if currentPage < totalPages then
+			queueScriptBloxSearch(currentPage + 1)
+		end
+	end)
+
+	closeButton.MouseButton1Click:Connect(function()
+		searchToken = searchToken + 1
+		panel:TweenPosition(UDim2.new(0.5, 0, 0, -math.floor(panel.Size.Y.Offset * 0.5 + 24)), "InOut", "Quart", 0.25, true)
+		task.delay(0.28, function()
+			if panel and panel.Parent then
+				panel.Visible = false
+			end
+		end)
+	end)
+
+	panel.Visible = true
+	panel:TweenPosition(UDim2.new(0.5, 0, 0.5, 0), "InOut", "Quart", 0.25, true)
+	searchBox:CaptureFocus()
+	if searchBox.Text ~= "" then
+		queueScriptBloxSearch(1)
+	end
+end
+
 local loadedEventData = nil
 local jsonAttempts = 0
 
@@ -4777,6 +5503,7 @@ end
 
 CMDs = {}
 CMDs[#CMDs + 1] = {NAME = 'discord / support / help', DESC = 'Invite to the '..displayName..' Discord server.'}
+CMDs[#CMDs + 1] = {NAME = 'scriptblox / sb / scriptsearch [query]', DESC = 'Opens a live ScriptBlox search panel. You can also type scriptblox search [query].'}
 CMDs[#CMDs + 1] = {NAME = 'guiscale [number]', DESC = 'Changes the size of the gui. [number] accepts both decimals and whole numbers. Min is 0.4 and Max is 2'}
 CMDs[#CMDs + 1] = {NAME = 'console', DESC = 'Loads Roblox console'}
 CMDs[#CMDs + 1] = {NAME = 'oldconsole', DESC = 'Loads old Roblox console'}
@@ -6884,6 +7611,17 @@ addcmd('discord', {'support', 'help'}, function(args, speaker)
 			})
 		})
 	end
+end)
+
+addcmd('scriptblox', {'sb', 'scriptsearch', 'scriptbloxsearch', 'sbsearch'}, function(args, speaker)
+	local query = tostring(getstring(1, args) or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if query:lower() == "search" then
+		query = ""
+	else
+		query = query:gsub("^[Ss][Ee][Aa][Rr][Cc][Hh]%s+", "")
+	end
+
+	openScriptBloxGui(query)
 end)
 
 addcmd('keepiy', {}, function(args, speaker)
